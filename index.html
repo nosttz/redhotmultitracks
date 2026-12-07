@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RHCP Multitracks</title>
+<title>RHCP MULTITRACKS</title>
 <meta name="description" content="Multitracks oficiales de Red Hot Chili Peppers. Sin publicidad, enlaces directos.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="RHCP Multitracks">
@@ -130,7 +130,6 @@ header.hero::after{content:"";position:absolute;top:-20%;right:8%;width:26px;hei
 .album-head h2{font-family:var(--display);font-size:clamp(1.5rem,4vw,2.4rem);line-height:1.05;text-transform:uppercase;animation:rise .5s .1s var(--ease) backwards}
 .album-meta{margin-top:10px;color:var(--soft)}
 .album-meta .tag{margin:0 10px 0 0}
-.album-head .btn{margin-top:14px}
 .cover.big{width:clamp(120px,24vw,190px);height:auto;aspect-ratio:1;border-radius:12px;box-shadow:0 14px 40px rgba(225,6,0,.35);flex:none;animation:pop .6s .08s var(--ease) backwards}
 
 /* ---------- Lista de canciones ---------- */
@@ -328,7 +327,6 @@ const I18N = {
     avail_of: "{n} de {m} disponibles",
     empty: "No hay canciones que coincidan con la búsqueda.",
     dl: "Descargar", pending: "Enlace pendiente", down: "Enlace caído",
-    yt_search: "Buscar en YouTube",
     report: "Reportar enlace", badge_new: "Nuevo", badge_down: "Enlace caído",
     report_subject: "Enlace caído: {song}",
     report_body: "Hola, este enlace no funciona.\n\nCanción: {song}\nÁlbum: {album}\nEnlace: {link}\n",
@@ -336,7 +334,6 @@ const I18N = {
     sort_label: "Ordenar por", sort_default: "Orden original", sort_desc: "Más canciones primero",
     sort_asc: "Menos canciones primero", sort_az: "Álbum A–Z",
     game_label: "Juego", all_games: "Todos los juegos", alt: "Alternativo",
-    copy_links: "Copiar enlaces", copied: "¡Copiados!",
     top: "Volver arriba",
     preview_on: "Preview: ON", preview_off: "Preview: OFF", preview_aria: "Activar o silenciar adelanto de audio al pasar el mouse",
     load_error: "No se pudo cargar songs.json. Si abriste el archivo desde tu computadora, usá un servidor local o publicalo (por ejemplo en GitHub Pages).",
@@ -350,7 +347,6 @@ const I18N = {
     avail_of: "{n} of {m} available",
     empty: "No songs match your search.",
     dl: "Download", pending: "Link pending", down: "Link down",
-    yt_search: "Search on YouTube",
     report: "Report link", badge_new: "New", badge_down: "Link down",
     report_subject: "Broken link: {song}",
     report_body: "Hi, this link is not working.\n\nSong: {song}\nAlbum: {album}\nLink: {link}\n",
@@ -358,7 +354,6 @@ const I18N = {
     sort_label: "Sort by", sort_default: "Original order", sort_desc: "Most songs first",
     sort_asc: "Fewest songs first", sort_az: "Album A–Z",
     game_label: "Game", all_games: "All games", alt: "Mirror",
-    copy_links: "Copy links", copied: "Copied!",
     top: "Back to top",
     preview_on: "Preview: ON", preview_off: "Preview: OFF", preview_aria: "Toggle hover audio preview",
     load_error: "Could not load songs.json. If you opened the file from your computer, use a local server or publish it (for example on GitHub Pages).",
@@ -401,11 +396,11 @@ function el(tag, props = {}, children = []) {
   return n;
 }
 
-/* ---------------- Hover Audio Preview (iTunes Search API) ---------------- */
-const HOVER_DELAY_MS = 320;   // Espera antes de empezar a sonar (evita metralleta al pasar rápido)
-const FADE_IN_MS = 550;       // Duración del fade-in
-const FADE_OUT_MS = 380;      // Duración del fade-out
-const MAX_VOLUME = 0.55;      // Volumen máximo (55% para no aturdir)
+/* ---------------- Hover Audio Preview (iTunes Search API - Originales) ---------------- */
+const HOVER_DELAY_MS = 320;
+const FADE_IN_MS = 550;
+const FADE_OUT_MS = 380;
+const MAX_VOLUME = 0.55;
 
 let previewEnabled = safeGet("preview") !== "off";
 let audioUnlocked = false;
@@ -445,7 +440,6 @@ function fadeAudio(audio, targetVol, durationMs, onDone) {
 
   function step(now) {
     const progress = Math.min((now - startTime) / durationMs, 1);
-    // Curva suave cuadrática
     const eased = targetVol > startVol
       ? progress * progress
       : 1 - Math.pow(1 - progress, 2);
@@ -488,33 +482,50 @@ function stopCurrentPreview(immediate = false) {
   });
 }
 
-async function fetchItunesPreview(songTitle) {
-  if (previewUrlCache.has(songTitle)) return previewUrlCache.get(songTitle);
+async function fetchItunesPreview(song) {
+  const key = strip(song.titulo);
+  if (previewUrlCache.has(key)) return previewUrlCache.get(key);
 
-  const query = encodeURIComponent(`Red Hot Chili Peppers ${songTitle}`);
-  const endpoint = `https://itunes.apple.com/search?term=${query}&entity=song&limit=6`;
+  const albumClean = strip(albumName(song.album || ""));
+  const searchText = `Red Hot Chili Peppers ${song.titulo} ${albumClean}`.trim();
+  const endpoint = `https://itunes.apple.com/search?term=${encodeURIComponent(searchText)}&entity=song&limit=15`;
 
   try {
     const res = await fetch(endpoint);
     if (!res.ok) throw new Error("iTunes error");
     const data = await res.json();
-    const normTarget = strip(songTitle);
 
-    // Buscar coincidencia exacta del artista y título
-    const match = (data.results || []).find(item =>
-      item.previewUrl &&
-      strip(item.artistName || "").includes("red hot chili peppers") &&
-      strip(item.trackName || "").includes(normTarget)
-    ) || (data.results || []).find(item =>
+    const rhcpTracks = (data.results || []).filter(item =>
       item.previewUrl &&
       strip(item.artistName || "").includes("red hot chili peppers")
     );
 
-    const url = match ? match.previewUrl : null;
-    previewUrlCache.set(songTitle, url);
+    const isNonStudio = item =>
+      /\b(live|remix|instrumental|karaoke|acoustic|demo|edit)\b/i.test(item.trackName || "") ||
+      /\blive\b/i.test(item.collectionName || "");
+
+    // 1. Coincidencia exacta de título y versión original de estudio
+    let chosen = rhcpTracks.find(item =>
+      strip(item.trackName || "") === key && !isNonStudio(item)
+    );
+
+    // 2. Título que contenga el nombre de la canción y sea de estudio
+    if (!chosen) {
+      chosen = rhcpTracks.find(item =>
+        strip(item.trackName || "").includes(key) && !isNonStudio(item)
+      );
+    }
+
+    // 3. Cualquier versión de estudio de Red Hot Chili Peppers del resultado
+    if (!chosen) {
+      chosen = rhcpTracks.find(item => !isNonStudio(item)) || rhcpTracks[0] || null;
+    }
+
+    const url = chosen ? chosen.previewUrl : null;
+    previewUrlCache.set(key, url);
     return url;
   } catch (e) {
-    previewUrlCache.set(songTitle, null);
+    previewUrlCache.set(key, null);
     return null;
   }
 }
@@ -525,9 +536,8 @@ function schedulePreview(song, cardEl) {
 
   hoverTimer = setTimeout(async () => {
     const reqId = ++currentRequestId;
-    const url = await fetchItunesPreview(song.titulo);
+    const url = await fetchItunesPreview(song);
 
-    // Si el usuario ya sacó el mouse mientras cargaba la API, abortar
     if (reqId !== currentRequestId || !url || !previewEnabled) return;
 
     stopCurrentPreview(true);
@@ -550,7 +560,6 @@ function schedulePreview(song, cardEl) {
       cardEl.classList.add("is-playing");
       fadeAudio(audio, MAX_VOLUME, FADE_IN_MS);
     }).catch(() => {
-      // Si el navegador aún bloquea autoplay antes del primer clic, limpiamos estado silenciosamente
       if (activeCard === cardEl) cardEl.classList.remove("is-playing");
       activeAudio = null;
       activeCard = null;
@@ -635,10 +644,7 @@ function card(s, index) {
     dl = el("span", { class: "btn primary", "aria-disabled": "true", text: isDead(s) ? t("down") : t("pending") });
   }
 
-  const vid = el("a", { class: "btn", target: "_blank", rel: "noopener noreferrer", text: t("yt_search"),
-    href: "https://www.youtube.com/results?search_query=" + encodeURIComponent("Red Hot Chili Peppers " + s.titulo + " official video") });
-
-  const actions = [vid, dl];
+  const actions = [dl];
   if (s.alt && !isDead(s)) actions.push(el("a", { class: "btn", href: s.alt, target: "_blank", rel: "noopener noreferrer", text: t("alt") }));
   const rep = s.link && !isDead(s) ? reportHref(s) : null;
   if (rep) {
@@ -651,7 +657,6 @@ function card(s, index) {
     el("div", { class: "row" }, [cover(s.album), el("div", { class: "info" }, [title, meta]), el("div", { class: "actions" }, actions)])
   );
 
-  // Eventos para el preview de audio al pasar el mouse (solo puntero de mouse, no touch)
   li.addEventListener("pointerenter", e => {
     if (e.pointerType === "mouse") schedulePreview(s, li);
   });
@@ -700,17 +705,6 @@ function buildChips() {
   }));
 }
 
-async function copyLinks(urls, btn) {
-  const text = urls.join("\n");
-  try { await navigator.clipboard.writeText(text); }
-  catch (e) {
-    const ta = el("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
-    document.execCommand("copy"); ta.remove();
-  }
-  btn.textContent = t("copied");
-  setTimeout(() => { btn.textContent = t("copy_links"); }, 1800);
-}
-
 function renderAlbumHead() {
   const box = $("albumHead");
   if (activeAlbum === "Todos") { box.hidden = true; box.replaceChildren(); return; }
@@ -718,14 +712,7 @@ function renderAlbumHead() {
   const meta = el("p", { class: "album-meta" });
   if (ALBUM_ANIOS[activeAlbum]) meta.appendChild(el("span", { class: "tag", text: String(ALBUM_ANIOS[activeAlbum]) }));
   meta.append(t("avail_of", { n: countAvail(list), m: list.length }));
-  const info = [el("h2", { text: albumName(activeAlbum) }), meta];
-  const urls = list.filter(hasLink).map(urlOf);
-  if (urls.length) {
-    const b = el("button", { class: "btn", type: "button", text: t("copy_links") });
-    b.addEventListener("click", () => copyLinks(urls, b));
-    info.push(b);
-  }
-  box.replaceChildren(cover(activeAlbum, true), el("div", {}, info));
+  box.replaceChildren(cover(activeAlbum, true), el("div", {}, [el("h2", { text: albumName(activeAlbum) }), meta]));
   box.hidden = false;
   box.style.animation = "none"; void box.offsetWidth; box.style.animation = "";
 }
@@ -815,7 +802,6 @@ $("q").addEventListener("input", render);
 $("game").addEventListener("change", () => { activeGame = $("game").value; render(); });
 window.addEventListener("hashchange", () => { readHash(); buildChips(); render(); });
 
-/* Barra de progreso y botón volver arriba */
 const toTop = $("toTop");
 const progress = $("progress");
 let ticking = false;
