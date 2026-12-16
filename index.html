@@ -123,6 +123,17 @@ header.hero::after{content:"";position:absolute;top:-20%;right:8%;width:26px;hei
 .chip .n{margin-left:8px;font-size:.72rem;opacity:.78;font-variant-numeric:tabular-nums}
 .count{color:var(--soft);font-size:.85rem;margin:22px 0 14px}
 
+/* ---------- Secciones y discos ---------- */
+.tabs{display:flex;gap:28px;margin-top:22px;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:4px solid transparent;color:var(--soft);padding:0 0 10px;font-family:var(--display);font-size:1.05rem;text-transform:uppercase;cursor:pointer}
+.tabs button:hover{color:var(--white)}
+.tabs button[aria-pressed="true"]{color:var(--white);border-bottom-color:var(--red)}
+.filters[hidden],.chips[hidden]{display:none}
+.disc-head{display:flex;align-items:center;gap:18px;margin:26px 0 0;padding-bottom:12px;border-bottom:3px solid var(--red)}
+.disc-head .cover{width:110px;height:110px}
+.disc-head h2{font-family:var(--display);font-size:clamp(1.8rem,6vw,3rem);line-height:1;text-transform:uppercase}
+.disc-head p{color:var(--soft);font-size:.85rem;margin-top:6px}
+
 /* ---------- Cabecera de álbum ---------- */
 .album-head{display:flex;align-items:center;gap:24px;margin:24px 0 4px;padding:20px;border:1px solid var(--line);border-radius:14px;
   background:linear-gradient(100deg,var(--ink2),var(--black));animation:rise .5s var(--ease) both}
@@ -272,6 +283,10 @@ footer a{text-underline-offset:3px}
 </div>
 
 <main class="wrap">
+  <div class="tabs" id="tabs" role="group">
+    <button type="button" data-sec="multi" data-i18n="tab_multi" aria-pressed="true"></button>
+    <button type="button" data-sec="otros" data-i18n="tab_other" aria-pressed="false"></button>
+  </div>
   <div class="filters">
     <label class="sort" for="game"><span class="sr" data-i18n="game_label"></span><select id="game"></select></label>
     <label class="sort" for="sort">
@@ -320,6 +335,7 @@ const ALBUM_ANIOS = {
 
 const I18N = {
   es: {
+    tab_multi: "Multitracks", tab_other: "Otras cosas",
     hero_p: "Multitracks oficiales de Red Hot Chili Peppers. Sin publicidad, enlace directo. ¡Disfruta!",
     search_ph: "Buscar canción o álbum…", filter_aria: "Filtrar por álbum", all: "Todos",
     song_one: "canción", song_many: "canciones",
@@ -340,6 +356,7 @@ const I18N = {
     rights: "Proyecto sin fines de lucro. Si sos titular de derechos y querés que se retire algún contenido, escribinos a"
   },
   en: {
+    tab_multi: "Multitracks", tab_other: "Other stuff",
     hero_p: "Official Red Hot Chili Peppers multitracks. No ads, direct links. Enjoy!",
     search_ph: "Search song or album…", filter_aria: "Filter by album", all: "All",
     song_one: "song", song_many: "songs",
@@ -361,7 +378,10 @@ const I18N = {
   }
 };
 
-let SONGS = [];
+let SONGS = [];   // multitracks
+let OTROS = [];   // entradas con "seccion": "otros"
+let section = "multi";
+const DISCOS = ["Jupiter", "Mars"];
 
 /* ---------------- Utilidades ---------------- */
 const $ = id => document.getElementById(id);
@@ -798,9 +818,43 @@ function renderAlbumHead() {
   box.style.animation = "none"; void box.offsetWidth; box.style.animation = "";
 }
 
+function showSection() {
+  const otros = section === "otros";
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sec === section)));
+  document.querySelector(".filters").hidden = otros;
+  $("chips").hidden = otros;
+}
+
+function renderOtros(q) {
+  const res = OTROS.filter(s => !q || [s.titulo, s.album, s.juego, s.disco].some(v => strip(v || "").includes(q)));
+  const nodes = [];
+  let n = 0;
+  // Primero Jupiter y Mars, después cualquier otro grupo que agregues en "disco"
+  const groups = [...new Set([...DISCOS, ...OTROS.map(s => s.disco || "")])];
+  groups.forEach(d => {
+    const list = res.filter(s => (s.disco || "") === d);
+    if (!list.length) return;
+    if (d) {
+      const all = OTROS.filter(s => s.disco === d);
+      nodes.push(el("li", { class: "disc-head" }, [cover(d), el("div", {}, [
+        el("h2", { text: d }),
+        el("p", { text: t("avail_of", { n: countAvail(all), m: all.length }) })
+      ])]));
+    }
+    list.forEach(s => nodes.push(card(s, n++)));
+  });
+  $("albumHead").hidden = true;
+  $("list").replaceChildren(...nodes);
+  $("empty").hidden = res.length > 0;
+  $("count").textContent = res.length + " " + t(res.length === 1 ? "song_one" : "song_many");
+  writeHash();
+}
+
 function render() {
   stopCurrentPreview(true);
+  showSection();
   const q = strip($("q").value.trim());
+  if (section === "otros") return renderOtros(q);
   const rank = Object.fromEntries(albums.map((a, i) => [a, i]));
   const res = SONGS
     .filter(s => (activeAlbum === "Todos" || s.album === activeAlbum) &&
@@ -827,6 +881,7 @@ function buildGameSelect() {
 
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
+  section = p.get("sec") === "otros" ? "otros" : "multi";
   activeAlbum = baseAlbums.includes(p.get("album")) ? p.get("album") : "Todos";
   activeGame = gamesList.includes(p.get("game")) ? p.get("game") : "Todos";
   $("q").value = p.get("q") || "";
@@ -835,6 +890,7 @@ function readHash() {
 
 function writeHash() {
   const p = new URLSearchParams();
+  if (section === "otros") p.set("sec", "otros");
   if (activeAlbum !== "Todos") p.set("album", activeAlbum);
   if (activeGame !== "Todos") p.set("game", activeGame);
   if ($("q").value.trim()) p.set("q", $("q").value.trim());
@@ -879,6 +935,10 @@ sortSel.addEventListener("change", () => {
   buildChips(); render();
 });
 $("q").addEventListener("input", render);
+document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => {
+  section = b.dataset.sec;
+  render();
+}));
 
 $("game").addEventListener("change", () => { activeGame = $("game").value; render(); });
 window.addEventListener("hashchange", () => { readHash(); buildChips(); render(); });
@@ -906,7 +966,9 @@ async function start() {
   try {
     const res = await fetch(SONGS_URL, { cache: "no-cache" });
     if (!res.ok) throw new Error(res.status);
-    SONGS = await res.json();
+    const all = await res.json();
+    SONGS = all.filter(s => s.seccion !== "otros");
+    OTROS = all.filter(s => s.seccion === "otros");
   } catch (e) {
     const box = $("empty");
     box.removeAttribute("data-i18n");
